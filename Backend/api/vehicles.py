@@ -17,7 +17,7 @@ def get_live_vehicles():
                 route_id,
                 lat,
                 lon,
-                delay_s,
+                delay_seconds,
                 recorded_at
             FROM vehicle_positions
             WHERE recorded_at > NOW() - INTERVAL '5 minutes'
@@ -30,7 +30,7 @@ def get_live_vehicles():
             "route_id": r.route_id,
             "lat": r.lat,
             "lon": r.lon,
-            "delay_s": r.delay_s,
+            "delay_seconds": r.delay_seconds,
             "recorded_at": str(r.recorded_at),
         }
         for r in rows

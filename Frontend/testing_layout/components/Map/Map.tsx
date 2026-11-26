@@ -9,7 +9,7 @@ interface Vehicle {
     route_id: string;
     lat: number;
     lon: number;
-    delay_s: number | null;
+    delay_seconds: number | null;
     recorded_at: string;
 }
 
@@ -95,9 +95,12 @@ export default function Map() {
                     zoom={13} 
                     style={{height: "100%", width: "100%"}}
                 >
+                    {/*Google Maps Template is being used; Can be changed below attribute is Copyright & URL is the call*/}
                     <TileLayer
-                    attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                    url = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+                    attribution='&copy; <a href="https://google.com">Google Maps</a>'
+                    url='https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}'
+                    subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+                    maxZoom={20}
                     />
                     {shape.length > 0 && (
                         <Polyline
@@ -106,13 +109,15 @@ export default function Map() {
                         />
                     )} 
 
+                    {/*An Icon for Bus (should change colour depending on Late, On-time, Sort of Late) */}
+                    
                     {vehicles.map(v=> (
                         <CircleMarker
                             key={`${v.trip_id}-${v.recorded_at}`}
                             center={[v.lat, v.lon]}
                             radius={6}
                             pathOptions={{
-                                fillColor: delayColour(v.delay_s),
+                                fillColor: delayColour(v.delay_seconds),
                                 fillOpacity: 0.85,
                                 color: "#111318",
                                 weight: 1.5,
@@ -122,7 +127,7 @@ export default function Map() {
                             <Popup>
                                 <div style={{fontSize: 13, lineHeight: 1.6}}>
                                     <strong>{v.route_id}</strong><br />
-                                    {formatDelay(v.delay_s)}<br />
+                                    {formatDelay(v.delay_seconds)}<br />
                                     <span style={{color:"#64748b", fontSize: 11}}>{v.trip_id}</span>
                                 </div>
                             </Popup>

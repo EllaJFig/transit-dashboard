@@ -12,3 +12,7 @@ pgdata/
 Backend/zips/
 Backend/**/__pycache__/
 Backend/**/*.pyc
+migrate.py
+.gitignore
+Backend/**/ml/models
+Backend/**/nixpacks

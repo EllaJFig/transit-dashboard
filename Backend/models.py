@@ -1,5 +1,6 @@
 #Import os, dotenv, and needed sqlalchemy 
 import os
+
 from dotenv import load_dotenv
 from sqlalchemy import (Integer, String, Float, Boolean, Column, Text, SmallInteger, TIMESTAMP, ForeignKey, UniqueConstraint, text, create_engine)
 from sqlalchemy.dialects.postgresql import DOUBLE_PRECISION, UUID
@@ -43,17 +44,18 @@ class Trip(Base):
 class Prediction(Base):
     __tablename__ = "predictions"
     id = Column(Integer, primary_key=True, autoincrement=True)
-    route_id = Column(Text, ForeignKey('routes.route_id'))
+    route_id = Column(Text, ForeignKey('routes.route_id'), nullable=False)
     hour_of_day = Column(SmallInteger, nullable=False)
-    day_of_week = Column(Text, nullable=False)
+    day_of_week = Column(SmallInteger, nullable=False)
     precip_bucket = Column(Text, nullable=False)
+    temp_bucket = Column(Text, nullable=False)
     prediction_delay = Column(Integer, nullable=False)
     p10 = Column(Integer, nullable=False)
     p90 = Column(Integer, nullable=False)
     model_version = Column(Text, nullable=False)
     generated_at = Column(TIMESTAMP(timezone=True), server_default=sa.func.now())
 
-    __table_args__ = ( UniqueConstraint("route_id", "hour_of_day", "day_of_week", "precip_bucket", "model_version"), )
+    __table_args__ = ( UniqueConstraint("route_id", "hour_of_day", "day_of_week", "precip_bucket", "temp_bucket", "model_version", name="predictions_lookup_key"), )
 
     route = relationship('Route')
 
@@ -69,14 +71,11 @@ class AlertSubscription(Base):
 
 class Shape(Base):
     __tablename__ = "shapes"
-    __tableargs__ = (
-        {"schema": None }
-    )
-    id            = Column(Integer, primary_key=True, autoincrement=True)
-    shape_id      = Column(Text, nullable=False, index=True)
-    lat           = Column(DOUBLE_PRECISION, nullable=False)
-    lon           = Column(DOUBLE_PRECISION, nullable=False)
-    pt_sequence   = Column(Integer, nullable=False)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    shape_id = Column(Text, nullable=False, index=True)
+    lat = Column(DOUBLE_PRECISION, nullable=False)
+    lon = Column(DOUBLE_PRECISION, nullable=False)
+    pt_sequence = Column(Integer, nullable=False)
 
 #Create hypertables
 def init_hypertables(engine):
@@ -103,10 +102,10 @@ def init_hypertables(engine):
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS delay_observations (
                 id            BIGSERIAL,
-                trip_id       TEXT,
+                trip_id       TEXT NOT NULL,
                 route_id      TEXT,
                 stop_id       TEXT,
-                delay_seconds INT,
+                delay_seconds INT NOT NULL,
                 precip_mm     DOUBLE PRECISION DEFAULT 0,
                 temp_c        DOUBLE PRECISION,
                 observed_at   TIMESTAMPTZ NOT NULL,
@@ -116,6 +115,16 @@ def init_hypertables(engine):
         conn.execute(text("""
             SELECT create_hypertable('delay_observations', 'observed_at',
                 if_not_exists => TRUE)
+        """))
+
+        #training query filter
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS ix_delay_obs_route_time
+                ON delay_observations (route_id, observed_at DESC)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS ix_delay_obs_trip_stop
+                ON delay_observations (trip_id, stop_id, observed_at DESC)
         """))
 
         conn.execute(text("""
@@ -144,18 +153,20 @@ load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '..', '.env'), o
 print("DATABASE_URL starts with:", os.getenv("DATABASE_URL", "NOT SET")[:30]) 
 
 DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is not set in .env")
 
-engine = create_engine(DATABASE_URL)
-print("Engine URL:", engine.url)
+_host = DATABASE_URL.split("@")[-1].split("/")[0] if "@" in DATABASE_URL else "unknown host"
+print(f"Connecting to database host: {_host}")
+
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=1800, future=True) #allow poller to run for a while without dropping idle connections
 
 #Run
 def init_db(engine):
-
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS timescaleDB;"))
             
     Base.metadata.create_all(engine)
-
     init_hypertables(engine)    
 
     print("Database Created!")
